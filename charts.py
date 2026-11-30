@@ -64,6 +64,13 @@ def _cap_labels(labels, values, limit):
 
 
 def _aggregated(df, chart_type, x_col, y_col, agg):
+    # validate the aggregation before branching: the count branch used
+    # to swallow an unknown agg (no Y column -> count) and silently
+    # return counts for e.g. "median" instead of erroring
+    if agg is None:
+        agg = "sum"
+    if agg not in AGG_FUNCS:
+        raise ValueError(f"unknown aggregation: {agg}")
     if agg == "count" or not y_col:
         grouped = df.groupby(x_col, dropna=False).size()
         labels = [str(v) for v in grouped.index]
@@ -71,12 +78,7 @@ def _aggregated(df, chart_type, x_col, y_col, agg):
     else:
         if y_col not in df.columns:
             raise ValueError(f"unknown column: {y_col}")
-        if agg is None:
-            func = "sum"
-        elif agg not in AGG_FUNCS:
-            raise ValueError(f"unknown aggregation: {agg}")
-        else:
-            func = AGG_FUNCS[agg]
+        func = AGG_FUNCS[agg]
         tmp = pd.DataFrame({"_x": df[x_col], "_y": pd.to_numeric(df[y_col], errors="coerce")})
         tmp = tmp.dropna(subset=["_y"])
         if tmp.empty:

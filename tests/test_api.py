@@ -98,6 +98,19 @@ def test_preview_bad_agg(client):
     assert "median" in resp.get_json()["error"]
 
 
+def test_preview_bad_agg_without_y_col(client):
+    # same hole as test_preview_bad_agg, but with no Y column the bogus
+    # agg used to fall through to the count branch and return 200
+    _upload(client)
+    resp = client.post(
+        "/api/preview",
+        json={"dataset_id": 1, "chart_type": "bar", "x_col": "region",
+              "agg": "median"},
+    )
+    assert resp.status_code == 400
+    assert "median" in resp.get_json()["error"]
+
+
 def test_preview_bad_column(client):
     _upload(client)
     resp = client.post(

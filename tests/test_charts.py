@@ -1,5 +1,6 @@
 """Unit tests for charts.compute_chart_data (no HTTP, no database)."""
 import pandas as pd
+import pytest
 
 from charts import compute_chart_data
 
@@ -40,3 +41,11 @@ def test_scatter_same_column_for_x_and_y():
     assert data == {"points": [
         {"x": 1.0, "y": 1.0}, {"x": 2.0, "y": 2.0}, {"x": 4.0, "y": 4.0},
     ]}
+
+
+def test_invalid_agg_rejected_even_without_y_col():
+    # an unknown aggregation must error even when there is no Y column:
+    # the count branch used to swallow it and silently return counts
+    df = pd.DataFrame({"region": ["East", "West"], "revenue": [10.0, 20.0]})
+    with pytest.raises(ValueError, match="unknown aggregation"):
+        compute_chart_data(df, "bar", "region", None, "median")
