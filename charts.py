@@ -35,10 +35,17 @@ def _scatter(df, x_col, y_col):
     if not y_col or y_col not in df.columns:
         raise ValueError("scatter charts need both an X and a Y column")
     # built column by column: df[[c, c]] gives duplicate columns, and
-    # selecting one of them returns a DataFrame, which to_numeric rejects
+    # selecting one of them returns a DataFrame, which to_numeric rejects.
+    # inf/-inf are valid floats to to_numeric and survive dropna, but
+    # they are not valid JSON -- jsonify would emit a bare Infinity
+    # token the browser can't parse, so treat them as missing here
     sub = pd.DataFrame({
-        "x": pd.to_numeric(df[x_col], errors="coerce"),
-        "y": pd.to_numeric(df[y_col], errors="coerce"),
+        "x": pd.to_numeric(df[x_col], errors="coerce").replace(
+            [float("inf"), float("-inf")], float("nan")
+        ),
+        "y": pd.to_numeric(df[y_col], errors="coerce").replace(
+            [float("inf"), float("-inf")], float("nan")
+        ),
     }).dropna()
     if len(sub) > MAX_SCATTER_POINTS:
         # deterministic sample so the chart doesn't change on every load
@@ -102,7 +109,13 @@ def _aggregated(df, chart_type, x_col, y_col, agg):
         if y_col not in df.columns:
             raise ValueError(f"unknown column: {y_col}")
         func = AGG_FUNCS[agg]
-        tmp = pd.DataFrame({"_x": df[x_col], "_y": pd.to_numeric(df[y_col], errors="coerce")})
+        # non-finite Y values count as missing, like non-numeric cells:
+        # left in, sum/avg produce inf or NaN, which jsonify emits as
+        # bare Infinity/NaN tokens -- invalid JSON the frontend rejects
+        y = pd.to_numeric(df[y_col], errors="coerce").replace(
+            [float("inf"), float("-inf")], float("nan")
+        )
+        tmp = pd.DataFrame({"_x": df[x_col], "_y": y})
         tmp = tmp.dropna(subset=["_y"])
         if tmp.empty:
             if df[y_col].dropna().empty:

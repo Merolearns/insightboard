@@ -88,6 +88,36 @@ def test_scatter_same_column_for_x_and_y():
     ]}
 
 
+def test_nonfinite_y_values_do_not_leak_into_chart_json():
+    # a CSV cell reading "inf" parses to float64 inf; left in, the
+    # chart payload carries a bare Infinity token that the browser's
+    # JSON parser rejects and the chart never renders
+    import json
+
+    df = pd.DataFrame(
+        {"region": ["East", "West", "West"], "revenue": [10.0, 5.0, float("inf")]}
+    )
+    data = compute_chart_data(df, "bar", "region", "revenue", "sum")
+    assert data == {"labels": ["East", "West"], "values": [10.0, 5.0]}
+    json.dumps(data, allow_nan=False)  # strict JSON must accept it
+
+
+def test_all_nonfinite_y_is_a_clean_error():
+    # inf and -inf average to NaN; with both treated as missing the
+    # column has no numeric values, which is a clean 400, not a NaN
+    df = pd.DataFrame(
+        {"region": ["East", "East"], "revenue": [float("inf"), float("-inf")]}
+    )
+    with pytest.raises(ValueError, match="no numeric values"):
+        compute_chart_data(df, "bar", "region", "revenue", "avg")
+
+
+def test_scatter_drops_nonfinite_points():
+    df = pd.DataFrame({"x": [1.0, float("inf"), 3.0], "y": [2.0, 3.0, float("-inf")]})
+    data = compute_chart_data(df, "scatter", "x", "y")
+    assert data == {"points": [{"x": 1.0, "y": 2.0}]}
+
+
 def test_invalid_agg_rejected_even_without_y_col():
     # an unknown aggregation must error even when there is no Y column:
     # the count branch used to swallow it and silently return counts
