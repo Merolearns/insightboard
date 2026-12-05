@@ -26,6 +26,51 @@ def test_line_chart_caps_too():
     assert data["labels"][-1] == "Other"
 
 
+def test_bar_chart_avg_other_is_average_not_sum():
+    # every category averages 10, so the lumped "Other" must average
+    # 10 too -- summing the averages reported 510 and dwarfed the chart
+    df = pd.DataFrame(
+        {"id": [f"row-{i}" for i in range(150)], "val": [10.0] * 150}
+    )
+    data = compute_chart_data(df, "bar", "id", "val", "avg")
+    assert data["labels"][-1] == "Other"
+    assert data["values"][-1] == 10.0
+
+
+def test_bar_chart_avg_other_is_count_weighted():
+    # lumped groups: one 100 (1 row), one 40 (1 row), one 0 (9 rows).
+    # weighted mean = 140/11; a plain mean of the three averages (46.67)
+    # would pretend the 9-row group counts the same as the 1-row groups
+    rows = [(f"row-{i}", 100.0) for i in range(100)]
+    rows.append(("light", 40.0))
+    rows += [("heavy", 0.0)] * 9
+    df = pd.DataFrame(rows, columns=["id", "val"])
+    data = compute_chart_data(df, "bar", "id", "val", "avg")
+    assert data["labels"][-1] == "Other"
+    assert data["values"][-1] == pytest.approx(140 / 11, abs=1e-4)
+
+
+def test_bar_chart_min_max_other_uses_aggregation():
+    # values 1..150: the 99 largest (52..150) are kept, 1..51 lumped,
+    # so Other is 1 for min and 51 for max -- never their sum (1326)
+    df = pd.DataFrame(
+        {"id": [f"row-{i}" for i in range(150)], "val": list(range(1, 151))}
+    )
+    data_min = compute_chart_data(df, "bar", "id", "val", "min")
+    assert data_min["values"][-1] == 1.0
+    data_max = compute_chart_data(df, "bar", "id", "val", "max")
+    assert data_max["values"][-1] == 51.0
+
+
+def test_pie_avg_other_is_average_not_sum():
+    df = pd.DataFrame(
+        {"id": [f"row-{i}" for i in range(20)], "val": [10.0] * 20}
+    )
+    data = compute_chart_data(df, "pie", "id", "val", "avg")
+    assert data["labels"][-1] == "Other"
+    assert data["values"][-1] == 10.0
+
+
 def test_small_bar_chart_unchanged():
     df = pd.DataFrame({"region": ["East", "West"], "revenue": [10.0, 20.0]})
     data = compute_chart_data(df, "bar", "region", "revenue", "sum")

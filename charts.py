@@ -50,14 +50,36 @@ def _scatter(df, x_col, y_col):
     return {"points": points}
 
 
-def _cap_labels(labels, values, limit):
+def _combine(values, agg, counts=None):
+    """Combine the lumped groups into the "Other" value using the same
+    aggregation as the chart. Summing is only right for sum/count: an
+    avg chart needs the count-weighted mean of the lumped averages,
+    and min/max need the lumped extreme, not a sum of extremes."""
+    if agg == "avg":
+        if counts is not None:
+            total = sum(counts)
+            if total:
+                return round(
+                    sum(v * c for v, c in zip(values, counts)) / total, 4
+                )
+        return round(sum(values) / len(values), 4)
+    if agg == "min":
+        return round(min(values), 4)
+    if agg == "max":
+        return round(max(values), 4)
+    return round(sum(values), 4)
+
+
+def _cap_labels(labels, values, limit, agg="sum", counts=None):
     """Cap the number of categories: keep the largest `limit - 1` by value,
     lump the rest into "Other". Kept labels stay in their original order."""
     if len(labels) <= limit:
         return labels, values
     order = sorted(range(len(values)), key=lambda i: values[i], reverse=True)
     keep_idx = sorted(order[: limit - 1])
-    other = round(sum(values[i] for i in order[limit - 1 :]), 4)
+    lump_idx = order[limit - 1 :]
+    lump_counts = [counts[i] for i in lump_idx] if counts is not None else None
+    other = _combine([values[i] for i in lump_idx], agg, lump_counts)
     return [labels[i] for i in keep_idx] + ["Other"], [
         values[i] for i in keep_idx
     ] + [other]
@@ -75,6 +97,7 @@ def _aggregated(df, chart_type, x_col, y_col, agg):
         grouped = df.groupby(x_col, dropna=False).size()
         labels = [str(v) for v in grouped.index]
         values = [int(v) for v in grouped.values]
+        counts = values
     else:
         if y_col not in df.columns:
             raise ValueError(f"unknown column: {y_col}")
@@ -93,15 +116,26 @@ def _aggregated(df, chart_type, x_col, y_col, agg):
         grouped = tmp.groupby("_x", dropna=False)["_y"].agg(func)
         labels = [str(v) for v in grouped.index]
         values = [round(float(v), 4) for v in grouped.values]
+        # per-group row counts, so an avg "Other" can be count-weighted
+        counts = [
+            int(v)
+            for v in tmp.groupby("_x", dropna=False)["_y"]
+            .count()
+            .reindex(grouped.index)
+            .values
+        ]
 
     if chart_type == "pie" and len(labels) > MAX_PIE_SLICES:
         # keep the biggest slices, lump the rest into "Other"
-        pairs = sorted(zip(labels, values), key=lambda p: p[1], reverse=True)
-        keep = pairs[: MAX_PIE_SLICES - 1]
-        other = round(sum(v for _, v in pairs[MAX_PIE_SLICES - 1 :]), 4)
-        labels = [label for label, _ in keep] + ["Other"]
-        values = [v for _, v in keep] + [other]
+        order = sorted(range(len(values)), key=lambda i: values[i], reverse=True)
+        keep_idx = order[: MAX_PIE_SLICES - 1]
+        lump_idx = order[MAX_PIE_SLICES - 1 :]
+        other = _combine(
+            [values[i] for i in lump_idx], agg, [counts[i] for i in lump_idx]
+        )
+        labels = [labels[i] for i in keep_idx] + ["Other"]
+        values = [values[i] for i in keep_idx] + [other]
     elif chart_type in ("bar", "line"):
-        labels, values = _cap_labels(labels, values, MAX_BAR_LABELS)
+        labels, values = _cap_labels(labels, values, MAX_BAR_LABELS, agg, counts)
 
     return {"labels": labels, "values": values}
