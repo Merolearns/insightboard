@@ -39,14 +39,21 @@ def _scatter(df, x_col, y_col):
     # inf/-inf are valid floats to to_numeric and survive dropna, but
     # they are not valid JSON -- jsonify would emit a bare Infinity
     # token the browser can't parse, so treat them as missing here
-    sub = pd.DataFrame({
-        "x": pd.to_numeric(df[x_col], errors="coerce").replace(
+    axes = {}
+    for axis, col in (("x", x_col), ("y", y_col)):
+        coerced = pd.to_numeric(df[col], errors="coerce").replace(
             [float("inf"), float("-inf")], float("nan")
-        ),
-        "y": pd.to_numeric(df[y_col], errors="coerce").replace(
-            [float("inf"), float("-inf")], float("nan")
-        ),
-    }).dropna()
+        )
+        # a text axis coerces to all-NaN and dropna() would hand back
+        # a silently blank chart (which then saves that way); say so
+        # instead, like _aggregated does. An all-null axis is just
+        # empty data, not an error.
+        if coerced.isna().all() and not df[col].dropna().empty:
+            raise ValueError(
+                f"column '{col}' has no numeric values to plot"
+            )
+        axes[axis] = coerced
+    sub = pd.DataFrame(axes).dropna()
     if len(sub) > MAX_SCATTER_POINTS:
         # deterministic sample so the chart doesn't change on every load
         sub = sub.sample(MAX_SCATTER_POINTS, random_state=42).sort_index()

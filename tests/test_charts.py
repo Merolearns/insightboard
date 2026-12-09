@@ -124,3 +124,13 @@ def test_invalid_agg_rejected_even_without_y_col():
     df = pd.DataFrame({"region": ["East", "West"], "revenue": [10.0, 20.0]})
     with pytest.raises(ValueError, match="unknown aggregation"):
         compute_chart_data(df, "bar", "region", None, "median")
+
+
+def test_scatter_non_numeric_axis_is_a_clean_error():
+    # a text axis coerced to all-NaN and the chart came back silently
+    # blank (and saved that way); it should error like bar/line/pie
+    df = pd.DataFrame({"region": ["East", "West"], "revenue": [10.0, 20.0]})
+    with pytest.raises(ValueError, match="no numeric values"):
+        compute_chart_data(df, "scatter", "region", "revenue")
+    with pytest.raises(ValueError, match="no numeric values"):
+        compute_chart_data(df, "scatter", "revenue", "region")
