@@ -134,3 +134,15 @@ def test_scatter_non_numeric_axis_is_a_clean_error():
         compute_chart_data(df, "scatter", "region", "revenue")
     with pytest.raises(ValueError, match="no numeric values"):
         compute_chart_data(df, "scatter", "revenue", "region")
+
+
+def test_huge_finite_values_dont_overflow_to_infinity():
+    # two 1e308 cells are finite, but summing/averaging them in raw
+    # units overflowed to inf -- a bare Infinity token in the JSON.
+    # The average is representable and must come back exact; the sum
+    # truly exceeds the float range and must be a clean error.
+    df = pd.DataFrame({"cat": ["a", "a"], "val": [1e308, 1e308]})
+    data = compute_chart_data(df, "bar", "cat", "val", "avg")
+    assert data == {"labels": ["a"], "values": [1e308]}
+    with pytest.raises(ValueError, match="too large to aggregate"):
+        compute_chart_data(df, "bar", "cat", "val", "sum")

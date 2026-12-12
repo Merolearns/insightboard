@@ -4,6 +4,8 @@ Bar/line/pie aggregate Y over X (sum/avg/count/min/max). Scatter just needs
 two numeric columns and returns raw points (capped so huge datasets don't
 freeze the browser).
 """
+import math
+
 import pandas as pd
 
 AGG_FUNCS = {
@@ -133,9 +135,19 @@ def _aggregated(df, chart_type, x_col, y_col, agg):
             raise ValueError(
                 f"column '{y_col}' has no numeric values to aggregate"
             )
+        # finite inputs can still overflow while aggregating: two
+        # 1e308 cells sum to inf, and even their average (1e308,
+        # perfectly representable) comes back inf from the mean.
+        # Aggregate in scaled units and un-scale after, so avg stays
+        # exact; a sum that truly exceeds the float range is caught
+        # by the finite check below instead of leaking Infinity JSON.
+        scale = float(tmp["_y"].abs().max())
+        if not scale > 1e150:
+            scale = 1.0
+        tmp["_y"] = tmp["_y"] / scale
         grouped = tmp.groupby("_x", dropna=False)["_y"].agg(func)
         labels = [str(v) for v in grouped.index]
-        values = [round(float(v), 4) for v in grouped.values]
+        values = [round(float(v) * scale, 4) for v in grouped.values]
         # per-group row counts, so an avg "Other" can be count-weighted
         counts = [
             int(v)
@@ -158,4 +170,11 @@ def _aggregated(df, chart_type, x_col, y_col, agg):
     elif chart_type in ("bar", "line"):
         labels, values = _cap_labels(labels, values, MAX_BAR_LABELS, agg, counts)
 
+    # last line of defense (also covers the lumped "Other" combine):
+    # a non-finite value would serialize as a bare Infinity/NaN token
+    # the browser's JSON parser rejects, so fail loudly instead
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError(
+            f"column '{y_col}' values are too large to aggregate"
+        )
     return {"labels": labels, "values": values}
