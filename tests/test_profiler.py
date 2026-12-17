@@ -55,6 +55,18 @@ def test_numeric_stats():
     assert by_name["name"]["stats"] is None
 
 
+def test_nonfinite_values_excluded_from_numeric_stats():
+    # an "inf" cell used to poison describe() so even the median of
+    # the finite values came back None
+    df = pd.DataFrame({"v": [1.0, float("inf"), 3.0]})
+    stats = profile_dataframe(df)["columns"][0]["stats"]
+    assert stats == {"min": 1.0, "max": 3.0, "mean": 2.0,
+                     "median": 2.0, "std": 1.4142}
+    # nothing finite left -> no stats block, not an all-None one
+    df = pd.DataFrame({"v": [float("inf"), float("-inf")]})
+    assert profile_dataframe(df)["columns"][0]["stats"] is None
+
+
 def test_samples_are_plain_values():
     p = profile_dataframe(_df())
     by_name = {c["name"]: c for c in p["columns"]}

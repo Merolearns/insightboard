@@ -49,7 +49,12 @@ def infer_type(series):
 
 
 def _numeric_stats(series):
-    nums = pd.to_numeric(series, errors="coerce").dropna()
+    # inf/-inf cells (a CSV literally reading "inf") poison describe():
+    # mean/median come back NaN and the page renders None everywhere.
+    # Charts already treat non-finite as missing; match that here.
+    nums = pd.to_numeric(series, errors="coerce").replace(
+        [float("inf"), float("-inf")], float("nan")
+    ).dropna()
     if len(nums) == 0:
         return None
     desc = nums.describe()
