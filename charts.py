@@ -25,6 +25,13 @@ MAX_BAR_LABELS = 100
 def compute_chart_data(df, chart_type, x_col, y_col=None, agg="sum"):
     if chart_type not in CHART_TYPES:
         raise ValueError(f"unknown chart type: {chart_type}")
+    # JSON callers can send a list/dict here; the membership test below
+    # would raise TypeError (unhashable) instead of the ValueError the
+    # routes turn into a 400, so check the type first
+    if not isinstance(x_col, str) or (
+        y_col is not None and not isinstance(y_col, str)
+    ):
+        raise ValueError("x_col and y_col must be column names")
     if x_col not in df.columns:
         raise ValueError(f"unknown column: {x_col}")
 
@@ -107,6 +114,9 @@ def _aggregated(df, chart_type, x_col, y_col, agg):
     # return counts for e.g. "median" instead of erroring
     if agg is None:
         agg = "sum"
+    if not isinstance(agg, str):
+        # same unhashable-JSON guard as compute_chart_data
+        raise ValueError(f"unknown aggregation: {agg}")
     if agg not in AGG_FUNCS:
         raise ValueError(f"unknown aggregation: {agg}")
     if agg == "count" or not y_col:

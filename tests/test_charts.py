@@ -118,6 +118,19 @@ def test_scatter_drops_nonfinite_points():
     assert data == {"points": [{"x": 1.0, "y": 2.0}]}
 
 
+def test_non_string_chart_params_are_value_errors():
+    # JSON can send a list for a chart field; the membership tests used
+    # to raise TypeError (unhashable), which the routes don't catch,
+    # so the API answered 500 instead of 400
+    df = pd.DataFrame({"region": ["East", "West"], "revenue": [10.0, 20.0]})
+    with pytest.raises(ValueError, match="must be column names"):
+        compute_chart_data(df, "bar", ["region"], "revenue", "sum")
+    with pytest.raises(ValueError, match="must be column names"):
+        compute_chart_data(df, "bar", "region", ["revenue"], "sum")
+    with pytest.raises(ValueError, match="unknown aggregation"):
+        compute_chart_data(df, "bar", "region", "revenue", ["sum"])
+
+
 def test_invalid_agg_rejected_even_without_y_col():
     # an unknown aggregation must error even when there is no Y column:
     # the count branch used to swallow it and silently return counts
