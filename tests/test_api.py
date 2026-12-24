@@ -220,6 +220,29 @@ def test_save_chart_validates_config_before_saving(client):
     assert good.get_json()["dashboard_id"] == 1
 
 
+def test_save_chart_non_string_title_and_dashboard_name(client):
+    # a JSON list for title/new_dashboard_name used to 500 on .strip()
+    # before any validation ran; both now get a field-named 400
+    _upload(client)
+    base = {"dataset_id": 1, "chart_type": "bar", "x_col": "region",
+            "y_col": "revenue", "agg": "sum",
+            "new_dashboard_name": "My dashboard"}
+    bad_title = client.post("/api/charts", json={**base, "title": ["x"]})
+    assert bad_title.status_code == 400
+    assert "title" in bad_title.get_json()["error"]
+    bad_name = client.post(
+        "/api/charts",
+        json={**base, "title": "Ok", "new_dashboard_name": ["D"]},
+    )
+    assert bad_name.status_code == 400
+    assert "new_dashboard_name" in bad_name.get_json()["error"]
+    # nothing was stored: the next valid save gets the first ids
+    good = client.post("/api/charts", json={**base, "title": "Ok"})
+    assert good.status_code == 200
+    assert good.get_json()["chart_id"] == 1
+    assert good.get_json()["dashboard_id"] == 1
+
+
 def test_delete_missing_dashboard_says_not_found(client):
     resp = client.post("/dashboards/999/delete", follow_redirects=True)
     assert resp.status_code == 200

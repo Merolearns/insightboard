@@ -206,7 +206,10 @@ def api_chart_data(chart_id):
 def api_save_chart():
     """Save a chart to a dashboard. Pass dashboard_id or new_dashboard_name."""
     payload = request.get_json(force=True, silent=True) or {}
-    title = (payload.get("title") or "Untitled chart").strip()
+    raw_title = payload.get("title") or "Untitled chart"
+    if not isinstance(raw_title, str):
+        return jsonify({"error": "title must be a string"}), 400
+    title = raw_title.strip()
     chart_type = payload.get("chart_type", "bar")
     x_col = payload.get("x_col")
     y_col = payload.get("y_col")
@@ -241,7 +244,10 @@ def api_save_chart():
         if not db.get_dashboard(dashboard_id):
             return jsonify({"error": "dashboard not found"}), 404
     else:
-        name = (payload.get("new_dashboard_name") or "").strip()
+        raw_name = payload.get("new_dashboard_name") or ""
+        if not isinstance(raw_name, str):
+            return jsonify({"error": "new_dashboard_name must be a string"}), 400
+        name = raw_name.strip()
         if not name:
             return jsonify({"error": "pick a dashboard or name a new one"}), 400
         dashboard_id = db.create_dashboard(name)
